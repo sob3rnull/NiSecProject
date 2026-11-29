@@ -1,3 +1,47 @@
+# Architecture
+
+Reviewed 29 November 2026 at `0f8b2407c77a`.
+
+A reproducible host and network monitoring lab that sends Suricata and Linux telemetry to Wazuh, exercises controlled scenarios, and produces evidence-based reports.
+
+## Component and data flow
+
+```mermaid
+flowchart LR
+  T["Controlled lab traffic"] --> S["Suricata and host logs"]
+  S --> A["Wazuh agent"] --> W["Wazuh manager"] --> E["Collected evidence"]
+  E --> P["Python parser and statistics"] --> H["HTML renderer"]
+  P --> G["Optional Gemini narrative"] --> H
+```
+
+- [Vagrantfile](../Vagrantfile) — VM definitions and lab provisioning.
+- [nisec.ps1](../nisec.ps1) — Existing Windows command entry point.
+- [scripts/measure-detection.sh](../scripts/measure-detection.sh) — Scenario measurements.
+- [scripts/nisec_report/pipeline.py](../scripts/nisec_report/pipeline.py) — Evidence, cache, narrative and renderer coordination.
+- [scripts/nisec_report/html_renderer.py](../scripts/nisec_report/html_renderer.py) — Self-contained HTML rendering.
+- [tests/test_report.py](../tests/test_report.py) — Offline reporting checks.
+
+## Runtime and dependencies
+
+PowerShell, Bash, Python, Vagrant, VirtualBox, Wazuh, Suricata; optional google-genai.
+
+Python is sufficient for offline reporting. Optional Gemini uses scripts/requirements-correlate.txt and GEMINI_API_KEY. AI_REPORT_MODE defaults to mock; GEMINI_MODEL defaults to gemini-2.5-flash-lite, with one request and a 30-second timeout. VirtualBox, Vagrant and Git Bash are needed only for the lab. Use the existing up-budget target for a smaller VM footprint.
+
+## Boundaries and limitations
+
+- The report fingerprint omits the model and mode; changing models or moving between mock and Gemini modes does not isolate cached narratives.
+- Dry-run hardcodes report_incidents to 1; it does not demonstrate complete multiple-incident reporting.
+- The test named invalid_json calls Gemini with no API key; this does not exercise an actual malformed provider response.
+- Recorded lab results describe specific runs, not general detection coverage.
+
+See [security](security.md) for trust boundaries and [design decisions](design-decisions.md) for trade-offs.
+
+---
+
+## Preserved detailed architecture reference
+
+The following earlier guide is retained for implementation detail. The reviewed snapshot above controls current status.
+
 # NISec System Architecture
 
 ## 1. Purpose
@@ -19,8 +63,8 @@ alerts.
 
 ```mermaid
 flowchart LR
-    A["Kali<br/>192.168.56.10<br/>Attack/Test"] -->|controlled traffic| S["Monitored<br/>192.168.56.20"]
-    C["Client<br/>192.168.56.30<br/>Wazuh Agent"] -->|1514/1515| M["Wazuh Manager<br/>192.168.56.40"]
+    A["Kali<br/>LAB_ADDRESS<br/>Attack/Test"] -->|controlled traffic| S["Monitored<br/>LAB_ADDRESS"]
+    C["Client<br/>LAB_ADDRESS<br/>Wazuh Agent"] -->|1514/1515| M["Wazuh Manager<br/>LAB_ADDRESS"]
     S --> N["Suricata"]
     N -->|JSON alerts| E["/var/log/suricata/eve.json"]
     E -->|Wazuh localfile| WA["Wazuh Agent"]
@@ -50,7 +94,7 @@ evaded.
 ## 3. Deployment topology
 
 ```text
-192.168.56.0/24 — private host-only network
+LAB_ADDRESS/24 — private host-only network
 ┌───────────────────────────────────────────────────────────────────────────────┐
 │                                                                               │
 │  ATTACK / TEST                  MONITORING                  MANAGEMENT        │
@@ -74,10 +118,10 @@ evaded.
 
 | VM | IP | Zone | CPUs | RAM | Main services |
 |---|---|---|---:|---:|---|
-| `wazuh-server` | `192.168.56.40` | Management | 2 | 6144 MB | Manager, Indexer, Dashboard |
-| `monitored` | `192.168.56.20` | Monitoring | 2 | 2048 MB | Suricata, Agent, FIM, tshark |
-| `client` | `192.168.56.30` | Client | 1 | 1536 MB | Agent, FIM |
-| `kali` | `192.168.56.10` | Attack/Test | 2 | 2048 MB | attack tooling |
+| `wazuh-server` | `LAB_ADDRESS` | Management | 2 | 6144 MB | Manager, Indexer, Dashboard |
+| `monitored` | `LAB_ADDRESS` | Monitoring | 2 | 2048 MB | Suricata, Agent, FIM, tshark |
+| `client` | `LAB_ADDRESS` | Client | 1 | 1536 MB | Agent, FIM |
+| `kali` | `LAB_ADDRESS` | Attack/Test | 2 | 2048 MB | attack tooling |
 
 These values are defined in `Vagrantfile`.
 
